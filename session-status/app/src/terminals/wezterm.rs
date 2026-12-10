@@ -82,10 +82,9 @@ impl Terminal for WezTerm {
             }
             // No WezTerm open — start one and use its first pane.
             None => {
-                let Ok(child) = Command::new(gui_exe()).spawn() else {
+                let Some(pid) = start_gui() else {
                     return false;
                 };
-                let pid = child.id() as i64;
                 // The sock appears once the mux is listening; only then is the CLI usable.
                 let sock = sock_path(pid);
                 for _ in 0..40 {
@@ -161,6 +160,28 @@ fn gui_exe() -> PathBuf {
     } else {
         PathBuf::from("wezterm-gui")
     }
+}
+
+#[cfg(windows)]
+fn start_gui() -> Option<i64> {
+    Command::new(gui_exe()).spawn().ok().map(|c| c.id() as i64)
+}
+
+/// Started through LaunchServices, not as our child: a child sits in our launchd job, and
+/// restarting the app would take WezTerm and every session in it down with it.
+#[cfg(target_os = "macos")]
+fn start_gui() -> Option<i64> {
+    let launched = Command::new("open")
+        .args(["-a", "WezTerm"])
+        .status()
+        .is_ok_and(|s| s.success());
+    if !launched {
+        return None;
+    }
+    (0..40).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(250));
+        live_instance()
+    })
 }
 
 /// process_map() names: lowercase exe basename on Windows, full comm path on unix.

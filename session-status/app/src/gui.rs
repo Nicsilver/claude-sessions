@@ -141,7 +141,13 @@ fn prevent_app_nap() {
 /// Pin the panel to the monitor's top-right. The html has a 14px shadow gutter, so a 6px
 /// outer margin puts the visible panel 20px from the edges, like the other surfaces.
 fn position_top_right(win: &tauri::WebviewWindow) {
-    let (Ok(Some(mon)), Ok(size)) = (win.current_monitor(), win.outer_size()) else {
+    // An off-screen window has no current monitor, and that is exactly when this must still move it.
+    let mon = win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| win.primary_monitor().ok().flatten());
+    let (Some(mon), Ok(size)) = (mon, win.outer_size()) else {
         return;
     };
     let x = mon.position().x + mon.size().width as i32
@@ -384,6 +390,11 @@ fn on_some_monitor(win: &tauri::WebviewWindow, x: i32, y: i32) -> bool {
     point_on_any(&rects, x, y)
 }
 
+fn window_on_screen(win: &tauri::WebviewWindow) -> bool {
+    win.outer_position()
+        .is_ok_and(|pos| on_some_monitor(win, pos.x, pos.y))
+}
+
 /// Pure half of `on_some_monitor` (monitor rects as x/y/w/h), so the bounds policy is testable
 /// without a display attached.
 fn point_on_any(rects: &[(i32, i32, i32, i32)], x: i32, y: i32) -> bool {
@@ -471,7 +482,8 @@ fn toggle_window(app: &tauri::AppHandle) {
     let Some(win) = app.get_webview_window("main") else {
         return;
     };
-    if win.is_visible().unwrap_or(false) {
+    // A window stranded off-screen still reports visible; showing it brings it back instead of hiding it.
+    if win.is_visible().unwrap_or(false) && window_on_screen(&win) {
         let _ = win.hide();
     } else {
         show_remembered(&win);
