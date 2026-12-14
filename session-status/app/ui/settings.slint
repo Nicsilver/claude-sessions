@@ -121,15 +121,17 @@ component Select inherits Rectangle {
         overflow: elide;
     }
     Path {
-        x: parent.width - 14px;
-        y: (parent.height - 6px) / 2;
-        width: 10px;
-        height: 6px;
-        viewbox-width: 10;
-        viewbox-height: 6;
-        commands: "M0.9 0.9 L5 5 L9.1 0.9";
+        x: parent.width - 15px;
+        y: (parent.height - 7px) / 2;
+        width: 12px;
+        height: 7px;
+        viewbox-width: 12;
+        viewbox-height: 7;
+        commands: "M1.5 1.5 L6 6 L10.5 1.5";
         stroke: Theme.text;
-        stroke-width: 2px;
+        stroke-width: 2.4px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
     }
     fs := FocusScope {
         key-pressed(e) => {
