@@ -719,7 +719,10 @@ impl App {
         self.restore_position();
         // The native window exists only once the event loop has run it.
         Timer::single_shot(Duration::from_millis(50), || {
-            with_app(|a| winapi::rearm_transparency(a.dash.window()));
+            with_app(|a| {
+                winapi::hide_from_taskbar(a.dash.window());
+                winapi::rearm_transparency(a.dash.window());
+            });
         });
         self.tick
             .start(TimerMode::Repeated, Duration::from_secs(1), || {
@@ -987,7 +990,14 @@ impl App {
         self.menu_focused.set(false);
         self.menu_opened_at.set(Some(Instant::now()));
         let _ = self.menu.show();
+        winapi::hide_from_taskbar(self.menu.window());
         winapi::activate(self.menu.window());
+        // The native window may not exist yet on the very first open.
+        Timer::single_shot(Duration::from_millis(30), || {
+            with_app(|a| {
+                winapi::hide_from_taskbar(a.menu.window());
+            });
+        });
         self.menu.invoke_take_focus();
     }
 

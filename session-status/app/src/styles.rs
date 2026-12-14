@@ -1,5 +1,5 @@
 //! State → colour, ported from Styles.cs / floatdash.swift so all surfaces read the same.
-//! The widget's own colours live in ui/index.html; this maps states for the tray badge.
+//! The widget's own colours live in ui/theme.slint and gui/theme.rs; this maps states for the tray badge.
 
 pub fn rgb_for(state: &str) -> (u8, u8, u8) {
     match state {

@@ -22,7 +22,7 @@ fn main() {
             "find_first_of_trivial_pos_1",
         ] {
             println!(
-                "cargo:rustc-link-arg-bins=/ALTERNATENAME:__std_{name}=battlog_fallback_std_{name}"
+                "cargo:rustc-link-arg-bins=/ALTERNATENAME:__std_{name}=claude_sessions_fallback_std_{name}"
             );
         }
     }

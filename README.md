@@ -27,7 +27,7 @@ The tray icon (menu bar on macOS) shows the top-priority state, so you know some
 
 ## Install
 
-One binary: GUI, hook recorder and installer in one (~6 MB, Rust + [Tauri](https://tauri.app), using the OS webview).
+One binary: GUI, hook recorder and installer in one (~12 MB, Rust + [Slint](https://slint.dev), drawn on the CPU with no web view).
 
 1. Grab `ClaudeSessions-win-x64.zip` or `ClaudeSessions-macos-arm64.zip` from the [latest release](https://github.com/Nicsilver/claude-sessions/releases), or build it yourself:
    ```

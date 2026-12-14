@@ -6,10 +6,10 @@ screenshots, and how to install it.
 
 ## Layout
 
-Everything lives in **`app/`** — one cross-platform Rust + [Tauri](https://tauri.app) binary that
+Everything lives in **`app/`** — one cross-platform Rust + [Slint](https://slint.dev) binary that
 is the GUI widget, the tray icon, the hook **recorder** (`claude-sessions record <state>`) and the
-hook **installer** (`claude-sessions install` / `uninstall`) all in one. All visuals are plain
-HTML/CSS in `app/ui/`.
+hook **installer** (`claude-sessions install` / `uninstall`) all in one. All visuals are
+`.slint` files in `app/ui/`.
 
 ## How it works
 

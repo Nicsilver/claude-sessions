@@ -1,6 +1,6 @@
 name: Release
 
-# Push a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) to build the Rust/Tauri
+# Push a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) to build the Rust/Slint
 # app for Windows + macOS plus the IntelliJ plugin, and attach everything to a GitHub Release
 # (created if missing, assets clobbered if re-run). `workflow_dispatch` builds without releasing.
 on:

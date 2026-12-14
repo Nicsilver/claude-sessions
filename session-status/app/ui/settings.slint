@@ -113,7 +113,7 @@ component Select inherits Rectangle {
         visible: o.id == root.value;
         x: 13px;
         width: parent.width - 13px - 28px;
-        height: parent.height - 2px;
+        height: parent.height - 4px;
         text: o.label;
         font-size: 11.5px;
         color: Theme.text;
@@ -333,14 +333,15 @@ component TextArea inherits Rectangle {
     border-color: ti.has-focus ? Theme.ctrl-border-focus : Theme.ctrl-border;
     background: Theme.ctrl-bg;
     fl := Flickable {
-        x: 8px;
-        y: 6px;
+        x: 9px;
+        y: 8px;
         width: parent.width - 16px - 2px;
         height: parent.height - 12px - 2px;
         content-height: max(ti.preferred-height, self.height);
         ti := TextInput {
             width: fl.width;
             text: root.text;
+            single-line: false;
             wrap: TextWrap.word-wrap;
             font-family: "Consolas";
             font-size: 11.5px;

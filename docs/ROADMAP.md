@@ -14,7 +14,7 @@ clears launch-at-login and removes the binary. Verified end-to-end on Windows (s
 ## 2. Auto-update
 
 A background always-on tool should update itself. The release pipeline already emits per-OS
-artifacts; add the Tauri **updater plugin** + an `latest.json` update manifest published on the
+artifacts; add an updater + an `latest.json` update manifest published on the
 GitHub Release, plus an update signing keypair (separate from code signing). Check on launch and
 maybe a "Check for updates" tray item. Best paired with the SignPath code-signing work so updates
 don't trip SmartScreen.
@@ -46,8 +46,8 @@ means unmuted and in one of `needs`/`yourturn`/`working`, matching the tray badg
 
 ## 5. Light theme
 
-The UI (`app/ui/index.html`, `menu.html`) is hard-coded dark. Make it theme-aware: follow the OS
-via `prefers-color-scheme`, with an explicit override option (Auto / Light / Dark) in the options
+The UI (`app/ui/*.slint`) is hard-coded dark. Make it theme-aware: follow the OS
+via the system theme query, with an explicit override option (Auto / Light / Dark) in the options
 pane. Tray badge colours already come from `styles.rs` and are fine on both.
 
 ---

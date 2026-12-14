@@ -35,7 +35,7 @@ unsafe fn scan(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_min_element_f(
+pub unsafe extern "C" fn claude_sessions_fallback_std_min_element_f(
     first: *const f32,
     last: *const f32,
 ) -> *const f32 {
@@ -43,7 +43,7 @@ pub unsafe extern "C" fn battlog_fallback_std_min_element_f(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_max_element_f(
+pub unsafe extern "C" fn claude_sessions_fallback_std_max_element_f(
     first: *const f32,
     last: *const f32,
 ) -> *const f32 {
@@ -51,7 +51,7 @@ pub unsafe extern "C" fn battlog_fallback_std_max_element_f(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_minmax_element_f(
+pub unsafe extern "C" fn claude_sessions_fallback_std_minmax_element_f(
     first: *const f32,
     last: *const f32,
 ) -> MinMax {
@@ -62,7 +62,7 @@ pub unsafe extern "C" fn battlog_fallback_std_minmax_element_f(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_search_1(
+pub unsafe extern "C" fn claude_sessions_fallback_std_search_1(
     first1: *const u8,
     last1: *const u8,
     first2: *const u8,
@@ -82,7 +82,7 @@ pub unsafe extern "C" fn battlog_fallback_std_search_1(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_find_last_trivial_1(
+pub unsafe extern "C" fn claude_sessions_fallback_std_find_last_trivial_1(
     first: *const u8,
     last: *const u8,
     val: u8,
@@ -95,7 +95,7 @@ pub unsafe extern "C" fn battlog_fallback_std_find_last_trivial_1(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_find_first_of_trivial_pos_1(
+pub unsafe extern "C" fn claude_sessions_fallback_std_find_first_of_trivial_pos_1(
     first1: *const u8,
     size1: usize,
     first2: *const u8,
