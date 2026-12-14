@@ -99,6 +99,7 @@ fn offer_accessibility() {
     }
     super::config::set_accessibility_asked();
     let open = super::winapi::confirm(
+        None,
         "claude-sessions \u{2014} open new sessions in a tab?",
         concat!(
             "Terminal.app offers no way to script a new tab, so Claude Sessions opens one from ",
@@ -121,13 +122,14 @@ fn offer_accessibility() {
 /// version of the convention (e.g. before the ◐ background-wait glyph), so the states it
 /// produces no longer match what this build's recorder reads. Only fires for users who already
 /// opted in — a *missing* block stays opt-in via the tray menu, exactly as before.
-pub fn offer_marker_upgrade() {
+pub fn offer_marker_upgrade(parent: Option<isize>) {
     use crate::install;
     if install::marker_status() != install::MarkerStatus::Outdated {
         return;
     }
-    std::thread::spawn(|| {
+    std::thread::spawn(move || {
         let update = super::winapi::confirm(
+            parent,
             "claude-sessions \u{2014} turn markers changed",
             "This version changed the turn-marker instruction Claude follows:\n\
              \u{25D0} now marks a turn that ended while waiting on background work (builds, agents, \

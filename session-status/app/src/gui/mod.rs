@@ -170,7 +170,6 @@ pub fn run() -> Result<(), String> {
     app.install_tray();
     app.install_hotkeys();
     app.register_hotkeys();
-    actions::offer_marker_upgrade();
 
     // Auto-hide is a level check exactly once, at startup: launching at login with nothing
     // running should go straight to the tray rather than flash the panel.
@@ -180,6 +179,15 @@ pub fn run() -> Result<(), String> {
     if !hidden_at_start {
         app.show_dashboard(false);
     }
+
+    // Once the panel exists, so the dialog can be owned by it.
+    Timer::single_shot(Duration::from_millis(500), || {
+        with_app(|a| {
+            let w = a.dash.window();
+            let parent = w.is_visible().then(|| winapi::native_handle(w)).flatten();
+            actions::offer_marker_upgrade(parent);
+        });
+    });
 
     std::thread::spawn(|| loop {
         let sessions = model::load();

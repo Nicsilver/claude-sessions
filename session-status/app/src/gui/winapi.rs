@@ -40,6 +40,10 @@ mod imp {
         .flatten()
     }
 
+    pub fn native_handle(w: &slint::Window) -> Option<isize> {
+        hwnd(w).map(|h| h as isize)
+    }
+
     fn set_noactivate(h: HWND, on: bool) {
         unsafe {
             let cur = GetWindowLongPtrW(h, GWL_EXSTYLE);
@@ -104,7 +108,16 @@ mod imp {
         }
     }
 
+    /// A plain SetForegroundWindow works right after the user clicked our tray icon or pressed our
+    /// hotkey and does not touch the keyboard state; winit's `focus_window` injects an Alt tap to
+    /// get the same permission, which some apps read as a menu key, so it is only the fallback.
     pub fn activate(w: &slint::Window) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+        if let Some(h) = hwnd(w) {
+            if unsafe { SetForegroundWindow(h) } != 0 {
+                return;
+            }
+        }
         w.with_winit_window(|ww| ww.focus_window());
     }
 
@@ -190,6 +203,10 @@ mod imp {
         true
     }
 
+    pub fn native_handle(_: &slint::Window) -> Option<isize> {
+        None
+    }
+
     pub fn rearm_transparency(_: &slint::Window) {}
 
     pub fn system_is_dark() -> Option<bool> {
@@ -222,18 +239,53 @@ mod imp {
     }
 }
 
+/// The window a message box is owned by: an owned dialog always stays above it, so the always-on-top
+/// dashboard keeps the dialog from opening behind other windows.
+#[cfg(windows)]
+struct Owner(isize);
+
+#[cfg(windows)]
+impl raw_window_handle::HasWindowHandle for Owner {
+    fn window_handle(
+        &self,
+    ) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
+        use raw_window_handle::{RawWindowHandle, Win32WindowHandle, WindowHandle};
+        let h = std::num::NonZeroIsize::new(self.0)
+            .ok_or(raw_window_handle::HandleError::Unavailable)?;
+        // The handle belongs to a live window of this process for as long as the dialog runs.
+        Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(h))) })
+    }
+}
+
+#[cfg(windows)]
+impl raw_window_handle::HasDisplayHandle for Owner {
+    fn display_handle(
+        &self,
+    ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
+        use raw_window_handle::{DisplayHandle, RawDisplayHandle, WindowsDisplayHandle};
+        Ok(unsafe {
+            DisplayHandle::borrow_raw(RawDisplayHandle::Windows(WindowsDisplayHandle::new()))
+        })
+    }
+}
+
 /// Blocking native message box with custom button labels, the same one the Tauri build showed
 /// (tauri-plugin-dialog is a thin wrapper over rfd). Call from a worker thread. True when the
 /// first button was chosen.
 #[cfg(any(windows, target_os = "macos"))]
-pub fn confirm(title: &str, text: &str, yes: &str, no: &str) -> bool {
+pub fn confirm(parent: Option<isize>, title: &str, text: &str, yes: &str, no: &str) -> bool {
     use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
-    let answer = MessageDialog::new()
+    let mut dialog = MessageDialog::new()
         .set_title(title)
         .set_description(text)
-        .set_buttons(MessageButtons::OkCancelCustom(yes.into(), no.into()))
-        .show();
-    match answer {
+        .set_buttons(MessageButtons::OkCancelCustom(yes.into(), no.into()));
+    #[cfg(windows)]
+    if let Some(h) = parent {
+        dialog = dialog.set_parent(&Owner(h));
+    }
+    #[cfg(not(windows))]
+    let _ = parent;
+    match dialog.show() {
         MessageDialogResult::Ok | MessageDialogResult::Yes => true,
         MessageDialogResult::Custom(label) => label == yes,
         _ => false,
@@ -241,7 +293,7 @@ pub fn confirm(title: &str, text: &str, yes: &str, no: &str) -> bool {
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
-pub fn confirm(_: &str, _: &str, _: &str, _: &str) -> bool {
+pub fn confirm(_: Option<isize>, _: &str, _: &str, _: &str, _: &str) -> bool {
     false
 }
 
