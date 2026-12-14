@@ -994,9 +994,19 @@ impl App {
             .window()
             .set_position(PhysicalPosition::new(px, py));
         self.menu_focused.set(false);
-        self.menu_opened_at.set(Some(Instant::now()));
+        let opened = Instant::now();
+        self.menu_opened_at.set(Some(opened));
         winapi::show_passive(&self.menu);
         winapi::activate(self.menu.window());
+        // Windows can refuse the activation (foreground lock); with no focus there is never a blur
+        // either, so nothing else would close the menu. The timestamp ties the timer to this open.
+        Timer::single_shot(Duration::from_millis(400), move || {
+            with_app(|a| {
+                if a.menu_opened_at.get() == Some(opened) && !a.menu_focused.get() {
+                    a.close_menu();
+                }
+            });
+        });
         // The native window may not exist yet on the very first open.
         Timer::single_shot(Duration::from_millis(30), || {
             with_app(|a| {
