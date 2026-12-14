@@ -700,6 +700,15 @@ impl App {
     fn restore_position(&self) {
         let w = self.dash.window();
         let mons = winapi::monitors(w);
+        // Off Windows the monitor list comes from the native window, which winit creates only once
+        // the event loop runs. Slint keeps a position set before that and applies it on creation;
+        // show_dashboard places the panel again once the window exists.
+        if mons.is_empty() {
+            if let Some((x, y)) = config::saved_position() {
+                w.set_position(PhysicalPosition::new(x, y));
+            }
+            return;
+        }
         let saved =
             config::saved_position().filter(|&(x, y)| logic::point_on_any(&rects(&mons), x, y));
         let (x, y) = match saved {
@@ -741,6 +750,8 @@ impl App {
             with_app(|a| {
                 winapi::hide_from_taskbar(a.dash.window());
                 winapi::rearm_transparency(a.dash.window());
+                #[cfg(not(windows))]
+                a.restore_position();
             });
         });
         self.tick
