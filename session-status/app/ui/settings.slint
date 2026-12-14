@@ -61,7 +61,7 @@ component CodeHint inherits Rectangle {
     width: t.preferred-width;
     height: 15px;
     t := Hint {
-        y: 1px;
+        y: 4px;
         text: root.text;
         font-family: "Consolas";
         color: Theme.text;
@@ -633,12 +633,15 @@ export component SettingsPane inherits Rectangle {
         HorizontalLayout {
             padding-top: 14px;
             spacing: 8px;
+            // Equal halves like the browser's flex: 1; preferred widths would follow the labels.
             PaneButton {
+                width: 131px;
                 label: "Cancel";
                 pressed => { root.recording = 0; }
                 clicked => { root.cancel(); }
             }
             PaneButton {
+                width: 131px;
                 label: "Save";
                 primary: true;
                 pressed => { root.recording = 0; }
