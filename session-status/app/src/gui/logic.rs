@@ -177,8 +177,20 @@ pub enum MenuKind {
 /// are 29px with a 1px margin; separators are 1px with a 4px margin, and adjacent margins collapse
 /// to the larger one, as in the CSS this reproduces.
 pub fn menu_layout(kinds: &[MenuKind]) -> (Vec<f32>, f32) {
-    let margin = |k: MenuKind| -> f32 { if k == MenuKind::Item { 1.0 } else { 4.0 } };
-    let height = |k: MenuKind| -> f32 { if k == MenuKind::Item { 29.0 } else { 1.0 } };
+    let margin = |k: MenuKind| -> f32 {
+        if k == MenuKind::Item {
+            1.0
+        } else {
+            4.0
+        }
+    };
+    let height = |k: MenuKind| -> f32 {
+        if k == MenuKind::Item {
+            29.0
+        } else {
+            1.0
+        }
+    };
     let mut ys = Vec::new();
     let mut y = 5.0; // 1px border + 4px padding
     let mut prev_margin = 0.0f32;
@@ -196,7 +208,13 @@ pub fn menu_layout(kinds: &[MenuKind]) -> (Vec<f32>, f32) {
 /// monitor holding it, `w`/`h` the window size. The panel's right edge (minus the gutter) lands at
 /// the cursor and it opens upward, since the Windows tray sits at the bottom; if that pokes above
 /// the monitor (a menu bar) it opens downward instead. Finally clamped onto the monitor.
-pub fn menu_position(click: (f64, f64), mon: Option<Rect>, w: i32, h: i32, scale: f64) -> (i32, i32) {
+pub fn menu_position(
+    click: (f64, f64),
+    mon: Option<Rect>,
+    w: i32,
+    h: i32,
+    scale: f64,
+) -> (i32, i32) {
     let (cx, cy) = click;
     let mut x = cx - w as f64 + MENU_GUTTER * scale;
     let mut y = cy - h as f64 + 8.0 * scale;
@@ -473,7 +491,10 @@ mod tests {
     fn tooltip_lists_only_the_non_zero_counts() {
         assert_eq!(tooltip((0, 0, 0)), "Claude sessions — idle");
         assert_eq!(tooltip((2, 0, 1)), "Claude — 2 need you, 1 working");
-        assert_eq!(tooltip((1, 1, 1)), "Claude — 1 need you, 1 your turn, 1 working");
+        assert_eq!(
+            tooltip((1, 1, 1)),
+            "Claude — 1 need you, 1 your turn, 1 working"
+        );
     }
 
     fn px(rgba: &[u8], x: u32, y: u32) -> [u8; 4] {
@@ -510,34 +531,49 @@ mod tests {
         assert_eq!(h, 327.0);
         assert_eq!(ys[0], 6.0);
         assert_eq!(ys[1], 36.0);
-        assert_eq!((ys[5], ys[6], ys[7], ys[9], ys[10], ys[11]), (156.0, 189.0, 194.0, 254.0, 287.0, 292.0));
+        assert_eq!(
+            (ys[5], ys[6], ys[7], ys[9], ys[10], ys[11]),
+            (156.0, 189.0, 194.0, 254.0, 287.0, 292.0)
+        );
     }
 
     #[test]
     fn menu_opens_up_and_left_of_the_cursor() {
         let mon = Some((0, 0, 1920, 1080));
         // Panel right edge (window right minus the gutter) on the cursor, bottom 8px below it.
-        assert_eq!(menu_position((1800.0, 1050.0), mon, 224, 351, 1.0), (1588, 707));
+        assert_eq!(
+            menu_position((1800.0, 1050.0), mon, 224, 351, 1.0),
+            (1588, 707)
+        );
     }
 
     #[test]
     fn menu_opens_downward_when_it_would_leave_the_top_of_the_monitor() {
         let mon = Some((0, 0, 1920, 1080));
-        assert_eq!(menu_position((1800.0, 100.0), mon, 224, 351, 1.0), (1588, 96));
+        assert_eq!(
+            menu_position((1800.0, 100.0), mon, 224, 351, 1.0),
+            (1588, 96)
+        );
     }
 
     #[test]
     fn menu_is_clamped_onto_the_monitor() {
         let mon = Some((0, 0, 1920, 1080));
         assert_eq!(menu_position((50.0, 1070.0), mon, 224, 351, 1.0), (0, 727));
-        assert_eq!(menu_position((1919.0, 1079.0), mon, 224, 351, 1.0), (1696, 729));
+        assert_eq!(
+            menu_position((1919.0, 1079.0), mon, 224, 351, 1.0),
+            (1696, 729)
+        );
         assert_eq!(menu_position((10.0, 5.0), mon, 224, 351, 2.0), (0, 0));
     }
 
     #[test]
     fn menu_scales_its_offsets_with_the_monitor() {
         let mon = Some((0, 0, 3840, 2160));
-        assert_eq!(menu_position((3000.0, 2000.0), mon, 448, 702, 2.0), (2576, 1314));
+        assert_eq!(
+            menu_position((3000.0, 2000.0), mon, 448, 702, 2.0),
+            (2576, 1314)
+        );
     }
 
     #[test]
@@ -561,7 +597,10 @@ mod tests {
 
     #[test]
     fn a_muted_row_shows_the_rounded_up_countdown_instead() {
-        assert_eq!(meta_for("wt", 100.0, 1000.0 + 2520.0, 1000.0), "muted · 42m");
+        assert_eq!(
+            meta_for("wt", 100.0, 1000.0 + 2520.0, 1000.0),
+            "muted · 42m"
+        );
         assert_eq!(meta_for("jetbrains", 100.0, 1000.5, 1000.0), "muted · 1m");
         assert_eq!(meta_for("wt", 100.0, 1000.0, 1000.0), "15m");
     }

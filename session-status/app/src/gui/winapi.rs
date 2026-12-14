@@ -136,7 +136,14 @@ mod imp {
         };
         let t: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
         let m: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
-        unsafe { MessageBoxW(std::ptr::null_mut(), m.as_ptr(), t.as_ptr(), MB_YESNO | MB_ICONQUESTION) == IDYES }
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                m.as_ptr(),
+                t.as_ptr(),
+                MB_YESNO | MB_ICONQUESTION,
+            ) == IDYES
+        }
     }
 }
 

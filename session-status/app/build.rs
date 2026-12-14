@@ -18,7 +18,9 @@ fn main() {
             "find_last_trivial_1",
             "find_first_of_trivial_pos_1",
         ] {
-            println!("cargo:rustc-link-arg-bins=/ALTERNATENAME:__std_{name}=battlog_fallback_std_{name}");
+            println!(
+                "cargo:rustc-link-arg-bins=/ALTERNATENAME:__std_{name}=battlog_fallback_std_{name}"
+            );
         }
     }
 }

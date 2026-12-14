@@ -11,12 +11,21 @@ pub struct MinMax {
     max: *const f32,
 }
 
-unsafe fn scan(first: *const f32, last: *const f32, want_max: bool, last_wins_ties: bool) -> *const f32 {
+unsafe fn scan(
+    first: *const f32,
+    last: *const f32,
+    want_max: bool,
+    last_wins_ties: bool,
+) -> *const f32 {
     let mut best = first;
     let mut p = first;
     while p != last {
         let (v, b) = (*p, *best);
-        let better = if want_max { v > b || (last_wins_ties && v == b) } else { v < b };
+        let better = if want_max {
+            v > b || (last_wins_ties && v == b)
+        } else {
+            v < b
+        };
         if better {
             best = p;
         }
@@ -26,23 +35,43 @@ unsafe fn scan(first: *const f32, last: *const f32, want_max: bool, last_wins_ti
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_min_element_f(first: *const f32, last: *const f32) -> *const f32 {
+pub unsafe extern "C" fn battlog_fallback_std_min_element_f(
+    first: *const f32,
+    last: *const f32,
+) -> *const f32 {
     scan(first, last, false, false)
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_max_element_f(first: *const f32, last: *const f32) -> *const f32 {
+pub unsafe extern "C" fn battlog_fallback_std_max_element_f(
+    first: *const f32,
+    last: *const f32,
+) -> *const f32 {
     scan(first, last, true, false)
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_minmax_element_f(first: *const f32, last: *const f32) -> MinMax {
-    MinMax { min: scan(first, last, false, false), max: scan(first, last, true, true) }
+pub unsafe extern "C" fn battlog_fallback_std_minmax_element_f(
+    first: *const f32,
+    last: *const f32,
+) -> MinMax {
+    MinMax {
+        min: scan(first, last, false, false),
+        max: scan(first, last, true, true),
+    }
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_search_1(first1: *const u8, last1: *const u8, first2: *const u8, last2: *const u8) -> *const u8 {
-    let (hay, needle) = (std::slice::from_raw_parts(first1, last1.offset_from(first1) as usize), std::slice::from_raw_parts(first2, last2.offset_from(first2) as usize));
+pub unsafe extern "C" fn battlog_fallback_std_search_1(
+    first1: *const u8,
+    last1: *const u8,
+    first2: *const u8,
+    last2: *const u8,
+) -> *const u8 {
+    let (hay, needle) = (
+        std::slice::from_raw_parts(first1, last1.offset_from(first1) as usize),
+        std::slice::from_raw_parts(first2, last2.offset_from(first2) as usize),
+    );
     if needle.is_empty() {
         return first1;
     }
@@ -53,7 +82,11 @@ pub unsafe extern "C" fn battlog_fallback_std_search_1(first1: *const u8, last1:
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_find_last_trivial_1(first: *const u8, last: *const u8, val: u8) -> *const u8 {
+pub unsafe extern "C" fn battlog_fallback_std_find_last_trivial_1(
+    first: *const u8,
+    last: *const u8,
+    val: u8,
+) -> *const u8 {
     let hay = std::slice::from_raw_parts(first, last.offset_from(first) as usize);
     match hay.iter().rposition(|b| *b == val) {
         Some(i) => first.add(i),
@@ -62,7 +95,15 @@ pub unsafe extern "C" fn battlog_fallback_std_find_last_trivial_1(first: *const 
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn battlog_fallback_std_find_first_of_trivial_pos_1(first1: *const u8, size1: usize, first2: *const u8, size2: usize) -> usize {
-    let (hay, set) = (std::slice::from_raw_parts(first1, size1), std::slice::from_raw_parts(first2, size2));
+pub unsafe extern "C" fn battlog_fallback_std_find_first_of_trivial_pos_1(
+    first1: *const u8,
+    size1: usize,
+    first2: *const u8,
+    size2: usize,
+) -> usize {
+    let (hay, set) = (
+        std::slice::from_raw_parts(first1, size1),
+        std::slice::from_raw_parts(first2, size2),
+    );
     hay.iter().position(|b| set.contains(b)).unwrap_or(size1)
 }
