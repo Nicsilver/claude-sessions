@@ -113,7 +113,14 @@ pub fn run() -> Result<(), String> {
 
     let selector = slint::BackendSelector::new()
         .backend_name("winit".into())
-        .renderer_name("skia-software".into());
+        .renderer_name(
+            if cfg!(target_os = "macos") {
+                "skia"
+            } else {
+                "skia-software"
+            }
+            .into(),
+        );
     // Menu-bar-only app: no Dock icon, no app switcher entry.
     #[cfg(target_os = "macos")]
     let selector = {
@@ -130,6 +137,12 @@ pub fn run() -> Result<(), String> {
             let attrs = {
                 use winit::platform::windows::WindowAttributesExtWindows;
                 attrs.with_skip_taskbar(true)
+            };
+            // The panels draw their own shadow; macOS would add a second one traced around it.
+            #[cfg(target_os = "macos")]
+            let attrs = {
+                use winit::platform::macos::WindowAttributesExtMacOS;
+                attrs.with_has_shadow(false)
             };
             attrs.with_active(false)
         })

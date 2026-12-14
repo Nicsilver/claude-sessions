@@ -281,6 +281,7 @@ impl raw_window_handle::HasDisplayHandle for Owner {
 #[cfg(any(windows, target_os = "macos"))]
 pub fn confirm(parent: Option<isize>, title: &str, text: &str, yes: &str, no: &str) -> bool {
     use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut dialog = MessageDialog::new()
         .set_title(title)
         .set_description(text)
