@@ -10,6 +10,13 @@ fn main() {
         res.compile().expect("embedding the exe icon");
     }
 
+    // Skia's static libs import opengl32.dll, which this CPU-only build never uses. Loading it at
+    // process start cost ~50 ms, which every `record` hook invocation paid, so it loads on first use.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=delayimp.lib");
+        println!("cargo:rustc-link-arg-bins=/DELAYLOAD:opengl32.dll");
+    }
+
     // The prebuilt Skia wants STL helpers newer than the installed MSVC toolset ships; the linker
     // only falls back to src/stl_shims.rs when the real symbol is missing.
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
