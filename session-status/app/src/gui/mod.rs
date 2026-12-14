@@ -718,11 +718,9 @@ impl App {
         let mons = winapi::monitors(self.dash.window());
         self.update_list_cap(&mons);
         self.restore_position();
+        winapi::show_passive(&self.dash);
         if focus {
-            let _ = self.dash.show();
             winapi::activate(self.dash.window());
-        } else {
-            winapi::show_passive(&self.dash);
         }
         self.restore_position();
         // The native window exists only once the event loop has run it.
@@ -997,8 +995,7 @@ impl App {
             .set_position(PhysicalPosition::new(px, py));
         self.menu_focused.set(false);
         self.menu_opened_at.set(Some(Instant::now()));
-        let _ = self.menu.show();
-        winapi::hide_from_taskbar(self.menu.window());
+        winapi::show_passive(&self.menu);
         winapi::activate(self.menu.window());
         // The native window may not exist yet on the very first open.
         Timer::single_shot(Duration::from_millis(30), || {

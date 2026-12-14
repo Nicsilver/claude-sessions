@@ -86,9 +86,14 @@ mod imp {
     /// would pull focus from whatever the user is typing into. A SetWindowPos show under the
     /// no-activate flag makes the window visible first, so the `show()` after it has nothing left
     /// to activate.
+    ///
+    /// winit rewrites the extended style on every hide and show, dropping WS_EX_TOOLWINDOW, and the
+    /// shell decides about a taskbar button at the moment the window turns visible. So the tool
+    /// style goes back on before the SetWindowPos show and again after winit's restyle.
     pub fn show_passive<C: ComponentHandle>(c: &C) {
         let h = hwnd(c.window());
         if let Some(h) = h {
+            hide_from_taskbar(c.window());
             set_noactivate(h, true);
             unsafe {
                 SetWindowPos(
@@ -105,6 +110,7 @@ mod imp {
         let _ = c.show();
         if let Some(h) = h {
             set_noactivate(h, false);
+            hide_from_taskbar(c.window());
         }
     }
 
