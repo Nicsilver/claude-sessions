@@ -135,7 +135,8 @@ component SessionRow inherits Rectangle {
         y: (parent.height - self.height) / 2;
         text: root.vm.meta;
         font-size: 10.5px;
-        font-weight: 500;
+        // Segoe UI has no 500 face: WebView2 resolved it up to Semibold, Slint resolves it down to Regular.
+        font-weight: 600;
         letter-spacing: 0.15px;
         color: root.vm.muted ? Theme.faint : Theme.meta;
     }
