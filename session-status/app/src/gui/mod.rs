@@ -115,6 +115,24 @@ pub fn run() -> Result<(), String> {
     let app = App::new()?;
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     app.connect();
+    #[cfg(feature = "ui-test")]
+    {
+        app.dash
+            .set_force_alt(std::env::var_os("CLAUDE_SESSIONS_FORCE_ALT").is_some());
+        app.dash
+            .set_force_shift(std::env::var_os("CLAUDE_SESSIONS_FORCE_SHIFT").is_some());
+        // The tray's click message is only delivered for an icon the shell has registered, which a
+        // scripted run cannot count on; this opens the menu the way the click handler does.
+        if let Some((x, y)) = std::env::var("CLAUDE_SESSIONS_OPEN_MENU")
+            .ok()
+            .and_then(|v| v.split_once(',').map(|(a, b)| (a.parse::<f64>(), b.parse::<f64>())))
+            .and_then(|(a, b)| Some((a.ok()?, b.ok()?)))
+        {
+            Timer::single_shot(Duration::from_millis(800), move || {
+                with_app(|a| a.open_menu(x, y));
+            });
+        }
+    }
 
     app.apply_theme(&config::theme());
     app.install_tray();

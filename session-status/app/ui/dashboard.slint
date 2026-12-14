@@ -21,12 +21,12 @@ export struct ChipVM {
 // Segoe UI Symbol's gear, drawn as a path: Slint does no per-glyph font fallback, so the glyph
 // would render as a missing-glyph box.
 component Gear inherits Path {
-    viewbox-width: 12;
-    viewbox-height: 12;
-    width: 12px;
-    height: 12px;
+    viewbox-width: 10;
+    viewbox-height: 10;
+    width: 10px;
+    height: 10px;
     fill-rule: FillRule.evenodd;
-    commands: "M10.21 4.71 L11.60 4.91 L11.60 7.09 L10.21 7.29 L9.88 8.07 L10.73 9.19 L9.19 10.73 L8.07 9.88 L7.29 10.21 L7.09 11.60 L4.91 11.60 L4.71 10.21 L3.93 9.88 L2.81 10.73 L1.27 9.19 L2.12 8.07 L1.79 7.29 L0.40 7.09 L0.40 4.91 L1.79 4.71 L2.12 3.93 L1.27 2.81 L2.81 1.27 L3.93 2.12 L4.71 1.79 L4.91 0.40 L7.09 0.40 L7.29 1.79 L8.07 2.12 L9.19 1.27 L10.73 2.81 L9.88 3.93 Z M7.90 6.00 A1.90 1.90 0 1 0 4.10 6.00 A1.90 1.90 0 1 0 7.90 6.00 Z";
+    commands: "M8.31 3.86 L9.40 4.06 L9.40 5.94 L8.31 6.14 L8.15 6.53 L8.77 7.45 L7.45 8.77 L6.53 8.15 L6.14 8.31 L5.94 9.40 L4.06 9.40 L3.86 8.31 L3.47 8.15 L2.55 8.77 L1.23 7.45 L1.85 6.53 L1.69 6.14 L0.60 5.94 L0.60 4.06 L1.69 3.86 L1.85 3.47 L1.23 2.55 L2.55 1.23 L3.47 1.85 L3.86 1.69 L4.06 0.60 L5.94 0.60 L6.14 1.69 L6.53 1.85 L7.45 1.23 L8.77 2.55 L8.15 3.47 Z M7.35 5.00 A2.35 2.35 0 1 0 2.65 5.00 A2.35 2.35 0 1 0 7.35 5.00 Z M5.80 5.00 A0.80 0.80 0 1 0 4.20 5.00 A0.80 0.80 0 1 0 5.80 5.00 Z";
 }
 
 component Disc inherits Rectangle {
@@ -53,6 +53,8 @@ component Disc inherits Rectangle {
 component SessionRow inherits Rectangle {
     in property <RowVM> vm;
     in property <bool> renaming;
+    in property <bool> force-alt;
+    in property <bool> force-shift;
     in-out property <string> rename-text;
     // Any press in the row, so a rename in progress is committed first (the input losing focus).
     callback pressed();
@@ -125,8 +127,8 @@ component SessionRow inherits Rectangle {
         pointer-event(e) => {
             if e.kind == PointerEventKind.down {
                 root.pressed();
-                root.alt-down = e.modifiers.alt;
-                root.shift-down = e.modifiers.shift;
+                root.alt-down = e.modifiers.alt || root.force-alt;
+                root.shift-down = e.modifiers.shift || root.force-shift;
             }
             if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
                 root.middle-clicked();
@@ -139,7 +141,7 @@ component SessionRow inherits Rectangle {
     }
     if root.renaming: Rectangle {
         x: 7px + 3px + 4px;
-        y: (parent.height - self.height) / 2;
+        y: 3px;
         width: parent.width - self.x - meta.width - 8px - 11px;
         height: 19px;
         border-radius: 4px;
@@ -163,7 +165,7 @@ component SessionRow inherits Rectangle {
                 font-size: 11px;
                 font-weight: 600;
                 color: Theme.text;
-                selection-background-color: #3390FF;
+                selection-background-color: #073BA5;
                 selection-foreground-color: #FFFFFF;
                 accepted => { root.rename-done(true); }
                 init => {
@@ -195,6 +197,9 @@ export component Dashboard inherits Window {
     in property <[ChipVM]> chips;
     in property <bool> dark: true;
     in property <bool> settings-open;
+    // Test builds only: synthetic input cannot carry modifiers.
+    in property <bool> force-alt;
+    in property <bool> force-shift;
     in property <length> list-max: 400px;
     in property <string> renaming-id;
     in-out property <string> rename-text;
@@ -274,15 +279,15 @@ export component Dashboard inherits Window {
                     pressed => { root.pressed(); }
                     clicked => { root.close-clicked(); }
                     Path {
-                        x: 6px;
-                        y: 6px;
-                        width: 6px;
-                        height: 6px;
-                        viewbox-width: 6;
-                        viewbox-height: 6;
-                        commands: "M0 0 L6 6 M6 0 L0 6";
+                        x: 6.5px;
+                        y: 6.5px;
+                        width: 5.5px;
+                        height: 5.5px;
+                        viewbox-width: 5.5;
+                        viewbox-height: 5.5;
+                        commands: "M0 0 L5.5 5.5 M5.5 0 L0 5.5";
                         stroke: close.glyph-color;
-                        stroke-width: 1.2px;
+                        stroke-width: 1.1px;
                     }
                 }
                 plus := Disc {
@@ -291,15 +296,15 @@ export component Dashboard inherits Window {
                     pressed => { root.pressed(); }
                     clicked => { root.plus-clicked(); }
                     Path {
-                        x: 5px;
-                        y: 5px;
+                        x: 5.5px;
+                        y: 7px;
                         width: 8px;
-                        height: 8px;
+                        height: 7px;
                         viewbox-width: 8;
-                        viewbox-height: 8;
-                        commands: "M4 0 L4 8 M0 4 L8 4";
+                        viewbox-height: 7;
+                        commands: "M4 0 L4 7 M0 3.5 L8 3.5";
                         stroke: plus.glyph-color;
-                        stroke-width: 1.2px;
+                        stroke-width: 1px;
                     }
                 }
             }
@@ -316,6 +321,8 @@ export component Dashboard inherits Window {
                         width: 286px;
                         vm: r;
                         renaming: root.renaming-id == r.id;
+                        force-alt: root.force-alt;
+                        force-shift: root.force-shift;
                         rename-text <=> root.rename-text;
                         pressed => { root.pressed(); }
                         activated(alt, shift) => { root.row-activated(r.id, alt, shift); }
@@ -384,8 +391,8 @@ export component Dashboard inherits Window {
                     pressed => { root.pressed(); }
                     clicked => { root.gear-clicked(); }
                     Gear {
-                        x: 3px;
-                        y: 3px;
+                        x: 4px;
+                        y: 5px;
                         fill: gear.glyph-color;
                     }
                 }
