@@ -11,6 +11,7 @@ mod paths;
 mod platform;
 mod recorder;
 mod selfinstall;
+mod stl_shims;
 mod styles;
 mod terminals;
 

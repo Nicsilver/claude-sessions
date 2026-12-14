@@ -10,28 +10,31 @@ name = "claude-sessions"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = "2"
+slint-build = "1.19.1"
+winresource = "0.1.34"
 
 [dependencies]
 serde = "1"
 serde_json = "1"
-# macos-private-api gates the mac transparent-window support; it is a no-op on Windows.
-tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
-# Cross-platform global hotkeys (jump-to-top / new-session) — the Carbon RegisterEventHotKey
-# analog from menubar.swift, rebindable from the options pane.
-tauri-plugin-global-shortcut = "2"
-# Launch-at-login — HKCU Run on Windows (Startup.cs analog), login item on macOS (SMAppService
-# analog). One plugin for both, toggled from the options pane.
-tauri-plugin-autostart = "2"
-# Native message boxes — the "turn markers changed, update CLAUDE.md?" startup offer.
-tauri-plugin-dialog = "2"
-# The crate tauri-plugin-autostart wraps; used directly by `install-app`/`uninstall-app` to
-# register autostart at an explicit (installed) path from the headless CLI, with the same app
-# name the plugin uses so the GUI toggle and the CLI manage one entry.
+# CPU Skia: a few MB private memory, no GPU use, nothing repainted while idle.
+slint = { version = "1.19.1", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-skia-software",
+    "compat-1-2",
+    "unstable-winit-030",
+    "raw-window-handle-06",
+] }
+raw-window-handle = "0.6"
+tray-icon = "0.28.0"
+# Cross-platform global hotkeys (jump-to-top / new-session), rebindable from the options pane.
+global-hotkey = "0.8.0"
+# Launch-at-login — HKCU Run on Windows, LaunchAgent on macOS. Used by the options pane's
+# "Start at login" switch and, with an explicit path, by `install-app`/`uninstall-app`, so both
+# manage one entry.
 auto-launch = "0.5"
 
 [target.'cfg(windows)'.dependencies]
-# Same 0.61 the tauri tree already compiles; used for UI Automation (WT per-tab focus).
 windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_System_Com",
@@ -39,26 +42,22 @@ windows = { version = "0.61", features = [
     "Win32_System_Variant",
     "Win32_UI_Accessibility",
 ] }
-# Same 0.38 wry compiles; used to hear WebView2's ProcessFailed event, which wry doesn't surface.
-webview2-com = "0.38"
-windows-sys = { version = "0.59", features = [
+windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_Security",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Console",
+    "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_UI_HiDpi",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",
 ] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-
-[target.'cfg(target_os = "macos")'.dependencies]
-# Opt out of App Nap (NSProcessInfo activity) so the background dashboard keeps repainting — hover
-# glow, live updates — while another app is focused. Version matches what the tauri tree compiles.
-objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString"] }
 
 [profile.release]
 opt-level = "z"

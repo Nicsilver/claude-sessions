@@ -1,0 +1,34 @@
+// One instance per window; Rust sets `dark` on each. Alpha bytes are CSS alpha * 255.
+export global Theme {
+    in property <bool> dark: true;
+
+    out property <color> bg: dark ? #101012 : #FAF8F4;
+    out property <color> panel-border: dark ? #FFFFFF1C : #3C2D1426;
+    out property <color> shadow-near: dark ? #00000080 : #0000001A;
+    out property <color> shadow-far: dark ? #0000008C : #00000029;
+    out property <color> text: dark ? #F5F5F7 : #2A2622;
+    out property <color> dim: dark ? #A8A8AF : #7A736A;
+    out property <color> faint: dark ? #6A6A6E : #B5AEA4;
+    out property <color> title: dark ? #C9C9CE : #645D54;
+    out property <color> meta: dark ? #B9B9C0 : #5C554C;
+    out property <color> sep: dark ? #232326 : #E8E4DC;
+    out property <color> hover: dark ? #FFFFFF21 : #3C2D140F;
+    out property <color> hover0: dark ? #FFFFFF00 : #3C2D1400;
+    out property <color> input-bg: dark ? #FFFFFF14 : #3C2D140D;
+    out property <color> input-border: dark ? #FFFFFF33 : #3C2D1433;
+    out property <color> btn-bg: dark ? #FFFFFF12 : #3C2D140D;
+    out property <color> btn-bg-hover: dark ? #FFFFFF21 : #3C2D141A;
+    out property <color> btn-border: dark ? #FFFFFF29 : #3C2D142E;
+    out property <color> save-fg: dark ? #FFFFFF : #0B6B2D;
+    out property <color> save-bg: dark ? #34C75938 : #34C7592E;
+    out property <color> save-bg-hover: dark ? #34C75957 : #34C75947;
+    out property <color> save-border: dark ? #34C75973 : #34C7598C;
+    out property <color> zero-dot: dark ? #6A6A6E : #CCC5BA;
+
+    out property <color> menu-bg: dark ? #101012F7 : #FAF8F4F7;
+    out property <color> menu-border: dark ? #FFFFFF1C : #3C2D1426;
+    out property <color> menu-shadow-far: dark ? #0000008C : #0000002E;
+    out property <color> menu-shadow-near: dark ? #00000073 : #0000001A;
+    out property <color> menu-hover: dark ? #FFFFFF1A : #3C2D140F;
+    out property <color> menu-disabled: dark ? #8A8A90 : #A29A8E;
+}

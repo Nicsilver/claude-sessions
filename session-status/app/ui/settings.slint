@@ -1,0 +1,82 @@
+import { Theme } from "theme.slint";
+
+export struct TerminalOpt {
+    id: string,
+    label: string,
+}
+
+// Everything the options pane edits. Rust fills it from the real config when the gear is pressed
+// and reads it back on Save.
+export struct Settings {
+    new-session-cmd: string,
+    new-session-terminal: string,
+    theme: string,
+    hotkey-jump: string,
+    hotkey-new: string,
+    auto-hide: bool,
+    auto-show: bool,
+    autostart: bool,
+    terminals: [TerminalOpt],
+}
+
+// STAGE 2 BOUNDARY. This component owns the sections of the options pane (new sessions, appearance,
+// global shortcuts, dashboard, startup) and edits `settings` in place. Its height flows into the
+// pane, so the window grows with it. Stage 1 leaves it empty.
+export component SettingsSections inherits Rectangle {
+    in-out property <Settings> settings;
+    height: 0px;
+}
+
+component PaneButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary;
+    callback clicked();
+    height: 29px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: root.primary ? Theme.save-border : Theme.btn-border;
+    background: root.primary
+        ? (ta.has-hover ? Theme.save-bg-hover : Theme.save-bg)
+        : (ta.has-hover ? Theme.btn-bg-hover : Theme.btn-bg);
+    Text {
+        text: root.label;
+        font-size: 11.5px;
+        color: root.primary ? Theme.save-fg : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SettingsPane inherits Rectangle {
+    in-out property <Settings> settings;
+    callback save();
+    callback cancel();
+
+    preferred-height: layout.preferred-height;
+    layout := VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 6px;
+        padding-bottom: 12px;
+        SettingsSections {
+            settings <=> root.settings;
+        }
+        HorizontalLayout {
+            padding-top: 14px;
+            spacing: 8px;
+            PaneButton {
+                label: "Cancel";
+                clicked => { root.cancel(); }
+            }
+            PaneButton {
+                label: "Save";
+                primary: true;
+                clicked => { root.save(); }
+            }
+        }
+    }
+}

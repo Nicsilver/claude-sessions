@@ -1,0 +1,121 @@
+import { Theme } from "theme.slint";
+
+export struct MenuRowVM {
+    separator: bool,
+    label: string,
+    dot: color,
+    has-dot: bool,
+    disabled: bool,
+    action: string,
+    y: length,
+}
+
+component MenuItem inherits Rectangle {
+    in property <MenuRowVM> vm;
+    callback clicked();
+    height: 29px;
+    border-radius: 6px;
+    background: ta.has-hover && !root.vm.disabled ? Theme.menu-hover : transparent;
+    if root.vm.has-dot: Rectangle {
+        x: 8px;
+        y: (parent.height - 10px) / 2;
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: root.vm.dot;
+    }
+    Text {
+        x: 8px + 10px + 9px;
+        width: parent.width - self.x - 8px;
+        height: parent.height;
+        text: root.vm.label;
+        font-size: 13px;
+        color: root.vm.disabled ? Theme.menu-disabled : Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    ta := TouchArea {
+        clicked => {
+            if !root.vm.disabled {
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component Menu inherits Window {
+    title: "Claude sessions menu";
+    background: transparent;
+    no-frame: true;
+    always-on-top: true;
+    default-font-family: "Segoe UI";
+    // 12px shadow gutter on every side.
+    width: 224px;
+    height: root.panel-h + 24px;
+
+    in property <[MenuRowVM]> rows;
+    in property <length> panel-h: 100px;
+    in property <bool> dark: true;
+    callback chosen(string);
+    callback escape();
+    public function take-focus() {
+        fs.focus();
+    }
+
+    // CSS: 0 4px 12px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.45).
+    Rectangle {
+        x: 12px;
+        y: 12px;
+        width: 200px;
+        height: root.panel-h;
+        border-radius: 8px;
+        background: Theme.menu-bg;
+        drop-shadow-color: Theme.menu-shadow-near;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-blur: 3px;
+    }
+    Rectangle {
+        x: 12px;
+        y: 12px;
+        width: 200px;
+        height: root.panel-h;
+        border-radius: 8px;
+        background: Theme.menu-bg;
+        drop-shadow-color: Theme.menu-shadow-far;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-blur: 12px;
+    }
+    Rectangle {
+        x: 12px;
+        y: 12px;
+        width: 200px;
+        height: root.panel-h;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.menu-border;
+        fs := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    root.escape();
+                    return accept;
+                }
+                reject
+            }
+            for r in root.rows: Rectangle {
+                y: r.y;
+                x: 5px;
+                width: 190px;
+                height: r.separator ? 1px : 29px;
+                if r.separator: Rectangle {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    background: Theme.sep;
+                }
+                if !r.separator: MenuItem {
+                    vm: r;
+                    clicked => { root.chosen(r.action); }
+                }
+            }
+        }
+    }
+}

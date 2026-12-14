@@ -5,13 +5,13 @@
 use crate::paths;
 use auto_launch::AutoLaunchBuilder;
 
-/// Registry value name / login-item name. Must match what tauri-plugin-autostart uses (the
-/// product name) so the GUI's "Start at login" toggle and these subcommands share one entry.
+/// Registry value name / login-item name. The GUI's "Start at login" switch uses the same (the
+/// product name) so the switch and these subcommands share one entry.
 const APP_NAME: &str = "claude-sessions";
 
-/// An AutoLaunch bound to `path`. macOS uses a LaunchAgent to match the plugin's
-/// `MacosLauncher::LaunchAgent`; on Windows the mechanism is the HKCU Run key either way.
-fn autolaunch(path: &std::path::Path) -> Option<auto_launch::AutoLaunch> {
+/// An AutoLaunch bound to `path`. macOS uses a LaunchAgent; on Windows the mechanism is the
+/// HKCU Run key.
+pub(crate) fn autolaunch(path: &std::path::Path) -> Option<auto_launch::AutoLaunch> {
     let p = path.to_string_lossy().to_string();
     AutoLaunchBuilder::new()
         .set_app_name(APP_NAME)
