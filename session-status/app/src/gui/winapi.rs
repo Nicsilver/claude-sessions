@@ -26,7 +26,9 @@ mod imp {
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
     use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE,
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW,
     };
 
     /// The native handle exists only once the event loop has run the window's creation.
@@ -76,12 +78,25 @@ mod imp {
         out
     }
 
-    /// `show()` activates the window; with NOACTIVATE set for the duration of the call the show is a
-    /// plain one, so background shows never take focus from what the user is typing into.
+    /// winit shows a window without activating it only the first time; later shows activate, which
+    /// would pull focus from whatever the user is typing into. A SetWindowPos show under the
+    /// no-activate flag makes the window visible first, so the `show()` after it has nothing left
+    /// to activate.
     pub fn show_passive<C: ComponentHandle>(c: &C) {
         let h = hwnd(c.window());
         if let Some(h) = h {
             set_noactivate(h, true);
+            unsafe {
+                SetWindowPos(
+                    h,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                );
+            }
         }
         let _ = c.show();
         if let Some(h) = h {
@@ -93,11 +108,21 @@ mod imp {
         w.with_winit_window(|ww| ww.focus_window());
     }
 
-    /// Explorer adds the taskbar button back when the window is first shown, so this has to be
-    /// applied after the show and not only at creation.
-    pub fn skip_taskbar(w: &slint::Window) {
-        use slint::winit_030::winit::platform::windows::WindowExtWindows;
-        w.with_winit_window(|ww| ww.set_skip_taskbar(true));
+    /// Explorer adds a taskbar button on every show of a normal window, and winit's skip-taskbar
+    /// call is undone by that, so the button flashed at each show. A tool window never gets one.
+    /// Returns false while the native window does not exist yet.
+    pub fn hide_from_taskbar(w: &slint::Window) -> bool {
+        let Some(h) = hwnd(w) else {
+            return false;
+        };
+        unsafe {
+            let cur = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            let want = (cur | WS_EX_TOOLWINDOW as isize) & !(WS_EX_APPWINDOW as isize);
+            if want != cur {
+                SetWindowLongPtrW(h, GWL_EXSTYLE, want);
+            }
+        }
+        true
     }
 
     /// DWM drops a window's blur-behind state when composition restarts (sleep/resume, a display
@@ -127,23 +152,6 @@ mod imp {
             )
         };
         (rc == 0).then_some(data == 0)
-    }
-
-    /// Blocking native message box; call from a worker thread.
-    pub fn confirm(title: &str, text: &str, _yes: &str, _no: &str) -> bool {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            MessageBoxW, IDYES, MB_ICONQUESTION, MB_YESNO,
-        };
-        let t: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
-        let m: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
-        unsafe {
-            MessageBoxW(
-                std::ptr::null_mut(),
-                m.as_ptr(),
-                t.as_ptr(),
-                MB_YESNO | MB_ICONQUESTION,
-            ) == IDYES
-        }
     }
 }
 
@@ -178,7 +186,9 @@ mod imp {
         w.with_winit_window(|ww| ww.focus_window());
     }
 
-    pub fn skip_taskbar(_: &slint::Window) {}
+    pub fn hide_from_taskbar(_: &slint::Window) -> bool {
+        true
+    }
 
     pub fn rearm_transparency(_: &slint::Window) {}
 
@@ -189,36 +199,50 @@ mod imp {
                 .args(["read", "-g", "AppleInterfaceStyle"])
                 .output()
                 .ok()?;
-            return Some(String::from_utf8_lossy(&out.stdout).trim() == "Dark");
+            Some(String::from_utf8_lossy(&out.stdout).trim() == "Dark")
         }
         #[cfg(not(target_os = "macos"))]
         None
     }
 
-    /// Blocking confirmation; macOS goes through osascript, other systems decline.
-    pub fn confirm(title: &str, text: &str, yes: &str, no: &str) -> bool {
-        #[cfg(target_os = "macos")]
-        {
-            let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-            let script = format!(
-                "display dialog \"{}\" with title \"{}\" buttons {{\"{}\", \"{}\"}} default button \"{}\"",
-                esc(text),
-                esc(title),
-                esc(no),
-                esc(yes),
-                esc(yes)
-            );
-            return std::process::Command::new("osascript")
-                .args(["-e", &script])
-                .output()
-                .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(yes));
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (title, text, yes, no);
-            false
-        }
+    /// Opt this process out of macOS App Nap. Without it, once another app takes focus the OS
+    /// throttles the run loop, so the dashboard's hover glow and live updates crawl while it sits
+    /// in the background. The AllowingIdleSystemSleep variant exempts only this process; the Mac
+    /// still sleeps normally when idle. The activity token must outlive the process, so it is
+    /// leaked deliberately.
+    #[cfg(target_os = "macos")]
+    pub fn prevent_app_nap() {
+        use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+        let reason = NSString::from_str("Live Claude session status");
+        let token = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+            NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+            &reason,
+        );
+        std::mem::forget(token);
     }
+}
+
+/// Blocking native message box with custom button labels, the same one the Tauri build showed
+/// (tauri-plugin-dialog is a thin wrapper over rfd). Call from a worker thread. True when the
+/// first button was chosen.
+#[cfg(any(windows, target_os = "macos"))]
+pub fn confirm(title: &str, text: &str, yes: &str, no: &str) -> bool {
+    use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
+    let answer = MessageDialog::new()
+        .set_title(title)
+        .set_description(text)
+        .set_buttons(MessageButtons::OkCancelCustom(yes.into(), no.into()))
+        .show();
+    match answer {
+        MessageDialogResult::Ok | MessageDialogResult::Yes => true,
+        MessageDialogResult::Custom(label) => label == yes,
+        _ => false,
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn confirm(_: &str, _: &str, _: &str, _: &str) -> bool {
+    false
 }
 
 pub use imp::*;

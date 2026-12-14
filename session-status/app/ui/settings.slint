@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { Tip } from "tip.slint";
 
 export struct TerminalOpt {
     id: string,
@@ -19,18 +20,573 @@ export struct Settings {
     terminals: [TerminalOpt],
 }
 
-// STAGE 2 BOUNDARY. This component owns the sections of the options pane (new sessions, appearance,
-// global shortcuts, dashboard, startup) and edits `settings` in place. Its height flows into the
-// pane, so the window grows with it. Stage 1 leaves it empty.
+// The shown form of a stored accelerator. The Windows logo has no glyph in the UI font, so it is
+// drawn and the text around it comes in two pieces.
+export struct HkLabel {
+    pre: string,
+    win: bool,
+    post: string,
+}
+
+// Implemented in Rust so the key-name mapping lives next to the recorder that produces the strings.
+export global Rt {
+    pure callback fmt-accel(string) -> HkLabel;
+}
+
+component Caption inherits Text {
+    x: 0px;
+    height: 12px;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.7px;
+    color: Theme.faint;
+}
+
+component FieldLabel inherits Text {
+    x: 0px;
+    font-size: 11px;
+    color: Theme.dim;
+}
+
+component Hint inherits Text {
+    x: 0px;
+    font-size: 10px;
+    color: Theme.hint;
+}
+
+// Consolas sits higher in the line box than the UI font, so inline code is nudged down to share
+// the baseline.
+component CodeHint inherits Rectangle {
+    in property <string> text;
+    width: t.preferred-width;
+    height: 15px;
+    t := Hint {
+        y: 1px;
+        text: root.text;
+        font-family: "Consolas";
+        color: Theme.text;
+    }
+}
+
+component RowLabel inherits Text {
+    x: 0px;
+    height: 26px;
+    font-size: 11.5px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component Rule inherits Rectangle {
+    x: 0px;
+    height: 1px;
+    background: Theme.sep;
+}
+
+// The original is a native <select>; its popup is drawn here, inside the window.
+component Select inherits Rectangle {
+    in property <[TerminalOpt]> options;
+    in-out property <string> value;
+    callback pressed();
+    height: 26px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: fs.has-focus ? Theme.ctrl-border-focus : Theme.ctrl-border;
+    background: Theme.ctrl-bg;
+
+    function step(back: bool) {
+        if back {
+            if root.options.length > 1 && root.value == root.options[1].id {
+                root.value = root.options[0].id;
+            } else if root.options.length > 2 && root.value == root.options[2].id {
+                root.value = root.options[1].id;
+            }
+        } else {
+            if root.options.length > 1 && root.value == root.options[0].id {
+                root.value = root.options[1].id;
+            } else if root.options.length > 2 && root.value == root.options[1].id {
+                root.value = root.options[2].id;
+            }
+        }
+    }
+
+    for o in root.options: Text {
+        visible: o.id == root.value;
+        x: 13px;
+        width: parent.width - 13px - 28px;
+        height: parent.height - 2px;
+        text: o.label;
+        font-size: 11.5px;
+        color: Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Path {
+        x: parent.width - 14px;
+        y: (parent.height - 6px) / 2;
+        width: 10px;
+        height: 6px;
+        viewbox-width: 10;
+        viewbox-height: 6;
+        commands: "M0.9 0.9 L5 5 L9.1 0.9";
+        stroke: Theme.text;
+        stroke-width: 2px;
+    }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.UpArrow {
+                root.step(true);
+                return accept;
+            }
+            if e.text == Key.DownArrow {
+                if e.modifiers.alt {
+                    popup.show();
+                } else {
+                    root.step(false);
+                }
+                return accept;
+            }
+            if e.text == " " || e.text == Key.Return {
+                popup.show();
+                return accept;
+            }
+            reject
+        }
+        TouchArea {
+            clicked => {
+                fs.focus();
+                popup.show();
+            }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    root.pressed();
+                }
+            }
+        }
+    }
+    popup := PopupWindow {
+        x: 0px;
+        y: root.height + 2px;
+        width: root.width;
+        height: root.options.length * 22px + 8px;
+        Rectangle {
+            background: Theme.option-bg;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.ctrl-border-hover;
+            VerticalLayout {
+                padding: 3px;
+                for o in root.options: Rectangle {
+                    height: 22px;
+                    border-radius: 4px;
+                    background: item.has-hover ? Theme.ctrl-bg-hover : (o.id == root.value ? Theme.ctrl-bg : transparent);
+                    Text {
+                        x: 6px;
+                        width: parent.width - 12px;
+                        height: parent.height;
+                        text: o.label;
+                        font-size: 11.5px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    item := TouchArea {
+                        clicked => {
+                            root.value = o.id;
+                            popup.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Switch inherits Rectangle {
+    in property <bool> on;
+    callback toggle();
+    callback pressed();
+    width: 34px;
+    height: 20px;
+    border-radius: 10px;
+    background: root.on ? #34C759 : Theme.track;
+    animate background { duration: 160ms; easing: ease; }
+    Rectangle {
+        x: root.on ? 16px : 2px;
+        y: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: #FFFFFF;
+        drop-shadow-color: #00000066;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-blur: 2px;
+        animate x { duration: 160ms; easing: ease; }
+    }
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.pressed();
+            }
+        }
+        clicked => { root.toggle(); }
+    }
+}
+
+component ShortcutField inherits Rectangle {
+    in property <string> accel;
+    in property <bool> recording;
+    out property <bool> tip-on;
+    callback start();
+    callback blurred();
+    callback pressed();
+    property <HkLabel> label: Rt.fmt-accel(root.accel);
+    property <bool> hovered: ta.has-hover;
+    changed hovered => {
+        if !root.hovered {
+            root.tip-on = false;
+        }
+    }
+    Timer {
+        interval: 500ms;
+        running: root.hovered && !root.tip-on;
+        triggered => { root.tip-on = true; }
+    }
+    width: max(106px, row.preferred-width + 22px);
+    height: 23px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.recording ? #34C759B3
+        : (ta.has-hover ? Theme.ctrl-border-hover : (fs.has-focus ? Theme.ctrl-border-focus : Theme.ctrl-border));
+    background: root.recording ? #34C7591F : (ta.has-hover ? Theme.ctrl-bg-hover : Theme.ctrl-bg);
+
+    row := HorizontalLayout {
+        x: 11px;
+        width: parent.width - 22px;
+        alignment: center;
+        if root.recording: Text {
+            text: "Press keys\u{2026}";
+            font-family: "Consolas";
+            font-size: 11px;
+            letter-spacing: 0.3px;
+            color: Theme.recording-fg;
+            vertical-alignment: center;
+        }
+        if !root.recording: Text {
+            text: root.label.pre;
+            font-family: "Consolas";
+            font-size: 11px;
+            letter-spacing: 0.3px;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        if !root.recording && root.label.win: Rectangle {
+            width: 9px;
+            Path {
+                y: (parent.height - 9px) / 2;
+                width: 9px;
+                height: 9px;
+                viewbox-width: 9;
+                viewbox-height: 9;
+                commands: "M0.5 0.5 L8.5 0.5 L8.5 8.5 L0.5 8.5 Z M4.5 0.5 L4.5 8.5 M0.5 4.5 L8.5 4.5";
+                stroke: Theme.text;
+                stroke-width: 1px;
+            }
+        }
+        if !root.recording && root.label.win: Text {
+            text: root.label.post;
+            font-family: "Consolas";
+            font-size: 11px;
+            letter-spacing: 0.3px;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+    }
+    fs := FocusScope {
+        changed has-focus => {
+            if !self.has-focus && root.recording {
+                root.blurred();
+            }
+        }
+        ta := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    root.pressed();
+                }
+            }
+            clicked => {
+                root.tip-on = false;
+                fs.focus();
+                root.start();
+            }
+        }
+    }
+}
+
+component TextArea inherits Rectangle {
+    in-out property <string> text;
+    callback pressed();
+    callback edited();
+    height: 48.5px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.ctrl-border-focus : Theme.ctrl-border;
+    background: Theme.ctrl-bg;
+    fl := Flickable {
+        x: 8px;
+        y: 6px;
+        width: parent.width - 16px - 2px;
+        height: parent.height - 12px - 2px;
+        content-height: max(ti.preferred-height, self.height);
+        ti := TextInput {
+            width: fl.width;
+            text: root.text;
+            wrap: TextWrap.word-wrap;
+            font-family: "Consolas";
+            font-size: 11.5px;
+            line-height-factor: 1.28;
+            color: Theme.text;
+            selection-background-color: #073BA5;
+            selection-foreground-color: #FFFFFF;
+            edited => {
+                root.text = self.text;
+                root.edited();
+            }
+            changed has-focus => {
+                if self.has-focus {
+                    root.pressed();
+                }
+            }
+            cursor-position-changed(p) => {
+                if p.y + fl.content-y < 0 {
+                    fl.content-y = -p.y;
+                } else if p.y + 17.25px + fl.content-y > fl.height {
+                    fl.content-y = fl.height - p.y - 17.25px;
+                }
+            }
+        }
+    }
+}
+
+// Sections of the options pane, laid out at the offsets the original's CSS produces, so the pane
+// is 632px tall in total. `settings` is edited in place; Rust reads it back on Save.
 export component SettingsSections inherits Rectangle {
     in-out property <Settings> settings;
-    height: 0px;
+    // 0 none, 1 jump field, 2 new-session field; the key events themselves are read in Rust.
+    in-out property <int> recording;
+    height: 571px;
+
+    property <[TerminalOpt]> themes: [
+        { id: "system", label: "Match system" },
+        { id: "dark", label: "Dark" },
+        { id: "light", label: "Light" },
+    ];
+    function stop-recording() {
+        root.recording = 0;
+    }
+
+    // Presses on the empty pane end a recording like the browser's blur does.
+    TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.stop-recording();
+            }
+        }
+    }
+
+    Caption {
+        y: 4px;
+        text: "NEW SESSIONS";
+    }
+    FieldLabel {
+        y: 24px;
+        text: "Open in";
+    }
+    Select {
+        y: 43px;
+        width: 270px;
+        options: root.settings.terminals;
+        value <=> root.settings.new-session-terminal;
+        pressed => { root.stop-recording(); }
+    }
+    FieldLabel {
+        y: 78px;
+        text: "Launch command";
+    }
+    TextArea {
+        y: 97px;
+        width: 270px;
+        text: root.settings.new-session-cmd;
+        edited => { root.settings.new-session-cmd = self.text; }
+        pressed => { root.stop-recording(); }
+    }
+    Hint {
+        y: 156px;
+        text: "One line per command, typed into the new tab \u{2014} shell";
+    }
+    HorizontalLayout {
+        y: 170px;
+        x: 0px;
+        height: 15px;
+        alignment: start;
+        spacing: 0px;
+        Hint {
+            vertical-alignment: center;
+            text: "aliases work (e.g. ";
+        }
+        CodeHint {
+            text: "prog";
+        }
+        Hint {
+            vertical-alignment: center;
+            text: " then ";
+        }
+        CodeHint {
+            text: "c";
+        }
+        Hint {
+            vertical-alignment: center;
+            text: ").";
+        }
+    }
+
+    Rule {
+        y: 197px;
+        width: 270px;
+    }
+    Caption {
+        y: 209px;
+        text: "APPEARANCE";
+    }
+    FieldLabel {
+        y: 229px;
+        text: "Theme";
+    }
+    Select {
+        y: 248px;
+        width: 270px;
+        options: root.themes;
+        value <=> root.settings.theme;
+        pressed => { root.stop-recording(); }
+    }
+
+    Rule {
+        y: 283px;
+        width: 270px;
+    }
+    Caption {
+        y: 295px;
+        text: "GLOBAL SHORTCUTS";
+    }
+    RowLabel {
+        y: 315px;
+        text: "Jump to top session";
+    }
+    jump := ShortcutField {
+        y: 317px;
+        x: 270px - self.width;
+        accel: root.settings.hotkey-jump;
+        recording: root.recording == 1;
+        start => { root.recording = 1; }
+        blurred => { root.recording = 0; }
+        pressed => { root.recording = 0; }
+    }
+    RowLabel {
+        y: 343px;
+        text: "New session";
+    }
+    newk := ShortcutField {
+        y: 345px;
+        x: 270px - self.width;
+        accel: root.settings.hotkey-new;
+        recording: root.recording == 2;
+        start => { root.recording = 2; }
+        blurred => { root.recording = 0; }
+        pressed => { root.recording = 0; }
+    }
+
+    Rule {
+        y: 371px;
+        width: 270px;
+    }
+    Caption {
+        y: 383px;
+        text: "DASHBOARD";
+    }
+    RowLabel {
+        y: 403px;
+        text: "Hide when nothing is live";
+    }
+    Switch {
+        y: 405px;
+        x: 236px;
+        on: root.settings.auto-hide;
+        toggle => { root.settings.auto-hide = !root.settings.auto-hide; }
+        pressed => { root.stop-recording(); }
+    }
+    RowLabel {
+        y: 431px;
+        text: "Show on new or needs-you";
+    }
+    Switch {
+        y: 433px;
+        x: 236px;
+        on: root.settings.auto-show;
+        toggle => { root.settings.auto-show = !root.settings.auto-show; }
+        pressed => { root.stop-recording(); }
+    }
+    Hint {
+        y: 465px;
+        text: "Hiding goes to the tray when the last session finishes;";
+    }
+    Hint {
+        y: 480px;
+        text: "showing pops the panel back when a session starts or asks";
+    }
+    Hint {
+        y: 496px;
+        text: "for you.";
+    }
+
+    Rule {
+        y: 511px;
+        width: 270px;
+    }
+    Caption {
+        y: 523px;
+        text: "STARTUP";
+    }
+    RowLabel {
+        y: 543px;
+        text: "Start at login";
+    }
+    Switch {
+        y: 545px;
+        x: 236px;
+        on: root.settings.autostart;
+        toggle => { root.settings.autostart = !root.settings.autostart; }
+        pressed => { root.stop-recording(); }
+    }
+
+    if jump.tip-on: Tip {
+        text: "Click, then press a shortcut";
+        right-align: true;
+        anchor-x: jump.absolute-position.x - root.absolute-position.x + jump.width;
+        anchor-y: jump.absolute-position.y - root.absolute-position.y + 27px;
+    }
+    if newk.tip-on: Tip {
+        text: "Click, then press a shortcut";
+        right-align: true;
+        anchor-x: newk.absolute-position.x - root.absolute-position.x + newk.width;
+        anchor-y: newk.absolute-position.y - root.absolute-position.y + 27px;
+    }
 }
 
 component PaneButton inherits Rectangle {
     in property <string> label;
     in property <bool> primary;
     callback clicked();
+    callback pressed();
     height: 29px;
     border-radius: 7px;
     border-width: 1px;
@@ -38,6 +594,7 @@ component PaneButton inherits Rectangle {
     background: root.primary
         ? (ta.has-hover ? Theme.save-bg-hover : Theme.save-bg)
         : (ta.has-hover ? Theme.btn-bg-hover : Theme.btn-bg);
+    animate background { duration: 120ms; easing: ease; }
     Text {
         text: root.label;
         font-size: 11.5px;
@@ -47,12 +604,18 @@ component PaneButton inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: MouseCursor.pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.pressed();
+            }
+        }
         clicked => { root.clicked(); }
     }
 }
 
 export component SettingsPane inherits Rectangle {
     in-out property <Settings> settings;
+    in-out property <int> recording;
     callback save();
     callback cancel();
 
@@ -64,17 +627,20 @@ export component SettingsPane inherits Rectangle {
         padding-bottom: 12px;
         SettingsSections {
             settings <=> root.settings;
+            recording <=> root.recording;
         }
         HorizontalLayout {
             padding-top: 14px;
             spacing: 8px;
             PaneButton {
                 label: "Cancel";
+                pressed => { root.recording = 0; }
                 clicked => { root.cancel(); }
             }
             PaneButton {
                 label: "Save";
                 primary: true;
+                pressed => { root.recording = 0; }
                 clicked => { root.save(); }
             }
         }

@@ -9,6 +9,8 @@ mod actions;
 mod config;
 mod hotkeys;
 mod logic;
+#[cfg(feature = "ui-test")]
+mod seams;
 mod theme;
 mod winapi;
 
@@ -25,6 +27,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use winit::keyboard::ModifiersState;
 
 slint::include_modules!();
 
@@ -45,6 +48,10 @@ fn with_app(f: impl FnOnce(&Rc<App>)) {
     }
 }
 
+fn with_app_value<R>(f: impl FnOnce(&Rc<App>) -> R) -> Option<R> {
+    APP.with(|a| a.borrow().clone()).map(|app| f(&app))
+}
+
 #[derive(Clone, Copy)]
 enum Hk {
     Jump,
@@ -63,8 +70,8 @@ struct TrayState {
 
 struct State {
     sessions: Vec<model::Sess>,
-    /// Debug form of the sessions last drawn, so an unchanged beat repaints nothing.
-    drawn: String,
+    /// The sessions changed while the panel was hidden; the next show draws them.
+    dirty: bool,
     /// Optimistically closed rows: id -> grace timer.
     pending_close: HashMap<String, Timer>,
     renaming: Option<String>,
@@ -72,7 +79,9 @@ struct State {
     theme_mode: String,
     dark: bool,
     prev_pulse: Pulse,
-    last_monitors: Option<String>,
+    last_monitors: Option<Vec<Rect>>,
+    /// Where config.json says the panel was left, so a beat does not parse the file to compare.
+    saved_pos: Option<(i32, i32)>,
     save_suppressed_until: Option<Instant>,
     /// Wall clock of the last beat and beats since the last transparency re-arm.
     rearm_clock: (Option<std::time::SystemTime>, u32),
@@ -89,6 +98,8 @@ struct App {
     tray: RefCell<Option<TrayState>>,
     hotkeys: RefCell<Option<Hotkeys>>,
     menu_opened_at: Cell<Option<Instant>>,
+    menu_focused: Cell<bool>,
+    mods: Cell<ModifiersState>,
 }
 
 pub fn run() -> Result<(), String> {
@@ -97,9 +108,22 @@ pub fn run() -> Result<(), String> {
         let _ = install::run(true);
     }
 
-    slint::BackendSelector::new()
+    #[cfg(target_os = "macos")]
+    winapi::prevent_app_nap();
+
+    let selector = slint::BackendSelector::new()
         .backend_name("winit".into())
-        .renderer_name("skia-software".into())
+        .renderer_name("skia-software".into());
+    // Menu-bar-only app: no Dock icon, no app switcher entry.
+    #[cfg(target_os = "macos")]
+    let selector = {
+        use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+        let mut builder =
+            winit::event_loop::EventLoop::<slint::winit_030::SlintEvent>::with_user_event();
+        builder.with_activation_policy(ActivationPolicy::Accessory);
+        selector.with_winit_event_loop_builder(builder)
+    };
+    selector
         // Windows are created inactive and out of the taskbar; the first show must not take focus.
         .with_winit_window_attributes_hook(|attrs| {
             #[cfg(windows)]
@@ -117,6 +141,7 @@ pub fn run() -> Result<(), String> {
     app.connect();
     #[cfg(feature = "ui-test")]
     {
+        seams::start_redraw_log();
         app.dash
             .set_force_alt(std::env::var_os("CLAUDE_SESSIONS_FORCE_ALT").is_some());
         app.dash
@@ -138,6 +163,10 @@ pub fn run() -> Result<(), String> {
     }
 
     app.apply_theme(&config::theme());
+    // tray-icon on macOS needs the event loop to be running when the icon is created.
+    #[cfg(target_os = "macos")]
+    Timer::single_shot(Duration::ZERO, || with_app(|a| a.install_tray()));
+    #[cfg(not(target_os = "macos"))]
     app.install_tray();
     app.install_hotkeys();
     app.register_hotkeys();
@@ -154,7 +183,7 @@ pub fn run() -> Result<(), String> {
 
     std::thread::spawn(|| loop {
         let sessions = model::load();
-        let (hide, show) = (config::auto_hide(), config::auto_show());
+        let (hide, show) = config::auto_flags();
         let sent = slint::invoke_from_event_loop(move || {
             with_app(|a| a.on_beat(sessions, hide, show));
         });
@@ -241,7 +270,7 @@ impl App {
             menu_rows,
             s: RefCell::new(State {
                 sessions: Vec::new(),
-                drawn: String::new(),
+                dirty: false,
                 pending_close: HashMap::new(),
                 renaming: None,
                 settings_open: false,
@@ -249,6 +278,7 @@ impl App {
                 dark: true,
                 prev_pulse: Pulse::default(),
                 last_monitors: None,
+                saved_pos: config::saved_position(),
                 save_suppressed_until: None,
                 rearm_clock: (None, 0),
             }),
@@ -256,6 +286,8 @@ impl App {
             tray: RefCell::new(None),
             hotkeys: RefCell::new(None),
             menu_opened_at: Cell::new(None),
+            menu_focused: Cell::new(false),
+            mods: Cell::new(ModifiersState::empty()),
         }))
     }
 
@@ -290,15 +322,48 @@ impl App {
             with_app(|a| a.hide_dashboard());
             CloseRequestResponse::KeepWindowShown
         });
-        d.window().on_winit_window_event(|_, ev| {
+        d.global::<Rt>().on_fmt_accel(|accel| {
+            let (pre, win, post) = hotkeys::label(accel.as_str());
+            HkLabel {
+                pre: pre.into(),
+                win,
+                post: post.into(),
+            }
+        });
+        let mut hidden_from_taskbar = false;
+        d.window().on_winit_window_event(move |w, ev| {
+            if !hidden_from_taskbar {
+                hidden_from_taskbar = winapi::hide_from_taskbar(w);
+            }
             match ev {
-                winit::event::WindowEvent::Focused(false) => with_app(|a| a.commit_rename()),
+                winit::event::WindowEvent::Focused(false) => with_app(|a| {
+                    a.commit_rename();
+                    // The browser build ended a recording on blur, which a deactivation also is.
+                    a.dash.set_hk_recording(0);
+                }),
                 winit::event::WindowEvent::ThemeChanged(_) => with_app(|a| {
                     let mode = a.s.borrow().theme_mode.clone();
                     if mode == "system" {
                         a.apply_theme(&mode);
                     }
                 }),
+                winit::event::WindowEvent::ModifiersChanged(m) => {
+                    with_app(|a| a.mods.set(m.state()));
+                }
+                winit::event::WindowEvent::KeyboardInput { event, .. } => {
+                    let recording = with_app_value(|a| {
+                        let rec = a.dash.get_hk_recording() != 0;
+                        if rec && event.state == winit::event::ElementState::Pressed {
+                            a.record_key(event);
+                        }
+                        rec
+                    });
+                    if recording == Some(true) {
+                        return EventResult::PreventDefault;
+                    }
+                }
+                #[cfg(feature = "ui-test")]
+                winit::event::WindowEvent::RedrawRequested => seams::count_redraw(),
                 _ => {}
             }
             EventResult::Propagate
@@ -311,18 +376,36 @@ impl App {
             with_app(|a| a.close_menu());
             CloseRequestResponse::KeepWindowShown
         });
-        m.window().on_winit_window_event(|_, ev| {
-            if let winit::event::WindowEvent::Focused(false) = ev {
-                with_app(|a| {
-                    // The click that opens the menu can briefly deactivate it.
+        let mut hidden_from_taskbar = false;
+        m.window().on_winit_window_event(move |w, ev| {
+            if !hidden_from_taskbar {
+                hidden_from_taskbar = winapi::hide_from_taskbar(w);
+            }
+            match ev {
+                winit::event::WindowEvent::Focused(true) => {
+                    with_app(|a| a.menu_focused.set(true));
+                }
+                winit::event::WindowEvent::Focused(false) => with_app(|a| {
+                    a.menu_focused.set(false);
+                    // The click that opens the menu can briefly deactivate it. Ignoring that blur
+                    // must not leave a menu that never closes if focus does not come back.
                     let fresh = a
                         .menu_opened_at
                         .get()
                         .is_some_and(|t| t.elapsed() < Duration::from_millis(150));
-                    if !fresh {
+                    if fresh {
+                        Timer::single_shot(Duration::from_millis(160), || {
+                            with_app(|a| {
+                                if !a.menu_focused.get() {
+                                    a.close_menu();
+                                }
+                            });
+                        });
+                    } else {
                         a.close_menu();
                     }
-                });
+                }),
+                _ => {}
             }
             EventResult::Propagate
         });
@@ -382,9 +465,12 @@ impl App {
         };
         sync_model(&self.rows, rows, |r| r.id.to_string());
         sync_model(&self.chips, chips, |_| String::new());
+    }
 
-        let mons = winapi::monitors(self.dash.window());
-        if let Some(m) = self.current_monitor(&mons) {
+    /// How tall the list may grow on the monitor the panel is on. Only a show or a monitor change
+    /// can alter it, so it is not part of every render.
+    fn update_list_cap(&self, mons: &[winapi::Monitor]) {
+        if let Some(m) = self.current_monitor(mons) {
             let cap = logic::list_cap(m.work_h as f64 / m.scale);
             self.dash.set_list_max(cap as f32);
         }
@@ -514,10 +600,23 @@ impl App {
                 label: label.into(),
             })
             .collect();
+        // A <select> given a value it has no option for shows blank and reads back as "".
+        let known = |id: &str| terminals.iter().any(|t| t.id == id);
+        let terminal = if known(&o.new_session_terminal) {
+            o.new_session_terminal
+        } else {
+            String::new()
+        };
+        let theme = if ["system", "dark", "light"].contains(&o.theme.as_str()) {
+            o.theme
+        } else {
+            String::new()
+        };
+        self.dash.set_hk_recording(0);
         self.dash.set_settings(Settings {
             new_session_cmd: o.new_session_cmd.into(),
-            new_session_terminal: o.new_session_terminal.into(),
-            theme: o.theme.into(),
+            new_session_terminal: terminal.into(),
+            theme: theme.into(),
             hotkey_jump: o.hotkey_jump.into(),
             hotkey_new: o.hotkey_new.into(),
             auto_hide: o.auto_hide,
@@ -528,7 +627,26 @@ impl App {
         self.set_settings_open(true);
     }
 
+    /// One key press while a hotkey field records: Escape cancels, a usable combo is stored.
+    fn record_key(&self, ev: &winit::event::KeyEvent) {
+        match hotkeys::capture(self.mods.get(), ev.physical_key, &ev.logical_key) {
+            hotkeys::Capture::Wait => {}
+            hotkeys::Capture::Cancel => self.dash.set_hk_recording(0),
+            hotkeys::Capture::Bound(combo) => {
+                let mut s = self.dash.get_settings();
+                if self.dash.get_hk_recording() == 1 {
+                    s.hotkey_jump = combo.into();
+                } else {
+                    s.hotkey_new = combo.into();
+                }
+                self.dash.set_settings(s);
+                self.dash.set_hk_recording(0);
+            }
+        }
+    }
+
     fn set_settings_open(&self, open: bool) {
+        self.dash.set_hk_recording(0);
         self.s.borrow_mut().settings_open = open;
         self.dash.set_settings_open(open);
         if !open {
@@ -551,7 +669,9 @@ impl App {
         config::save_options(&o);
         self.register_hotkeys();
         self.set_settings_open(false);
-        self.apply_theme(&o.theme);
+        if o.theme != self.s.borrow().theme_mode {
+            self.apply_theme(&o.theme);
+        }
     }
 
     // ---- showing, hiding, placing ----
@@ -584,9 +704,11 @@ impl App {
         {
             let mut st = self.s.borrow_mut();
             st.sessions = model::load();
-            st.drawn = format!("{:?}", st.sessions);
+            st.dirty = false;
         }
         self.render();
+        let mons = winapi::monitors(self.dash.window());
+        self.update_list_cap(&mons);
         self.restore_position();
         if focus {
             let _ = self.dash.show();
@@ -597,10 +719,7 @@ impl App {
         self.restore_position();
         // The native window exists only once the event loop has run it.
         Timer::single_shot(Duration::from_millis(50), || {
-            with_app(|a| {
-                winapi::skip_taskbar(a.dash.window());
-                winapi::rearm_transparency(a.dash.window());
-            });
+            with_app(|a| winapi::rearm_transparency(a.dash.window()));
         });
         self.tick
             .start(TimerMode::Repeated, Duration::from_secs(1), || {
@@ -647,6 +766,7 @@ impl App {
             winapi::rearm_transparency(self.menu.window());
         }
         if changed {
+            self.update_list_cap(&mons);
             if visible {
                 self.restore_position();
             }
@@ -664,8 +784,10 @@ impl App {
             return;
         }
         let p = w.position();
-        if logic::point_on_any(&rs, p.x, p.y) && config::saved_position() != Some((p.x, p.y)) {
+        let spot = Some((p.x, p.y));
+        if logic::point_on_any(&rs, p.x, p.y) && self.s.borrow().saved_pos != spot {
             config::save_position(p.x, p.y);
+            self.s.borrow_mut().saved_pos = spot;
         }
     }
 
@@ -676,12 +798,15 @@ impl App {
         self.update_tray(&sessions, now);
 
         let pulse = Pulse::of(&sessions);
-        let (action, fingerprint) = {
+        let action = {
             let mut st = self.s.borrow_mut();
             let action = logic::auto_action(&st.prev_pulse, &pulse, hide, show);
             st.prev_pulse = pulse;
-            st.sessions = sessions;
-            (action, format!("{:?}", st.sessions))
+            if st.sessions != sessions {
+                st.sessions = sessions;
+                st.dirty = true;
+            }
+            action
         };
         match action {
             // A passive panel reacting to a background event: stealing focus mid-keystroke would be
@@ -690,17 +815,11 @@ impl App {
             logic::Auto::Hide => self.hide_dashboard(),
             logic::Auto::Nothing => {}
         }
-        // Nothing is drawn, timed or compared while the panel is hidden.
-        if self.dash.window().is_visible() {
-            let changed = {
-                let mut st = self.s.borrow_mut();
-                let changed = st.drawn != fingerprint;
-                st.drawn = fingerprint;
-                changed
-            };
-            if changed {
-                self.render();
-            }
+        // Nothing is drawn while the panel is hidden; the next show draws what changed.
+        let drawn = self.dash.window().is_visible() && self.s.borrow().dirty;
+        if drawn {
+            self.s.borrow_mut().dirty = false;
+            self.render();
         }
         self.window_upkeep();
     }
@@ -865,6 +984,7 @@ impl App {
         self.menu
             .window()
             .set_position(PhysicalPosition::new(px, py));
+        self.menu_focused.set(false);
         self.menu_opened_at.set(Some(Instant::now()));
         let _ = self.menu.show();
         winapi::activate(self.menu.window());

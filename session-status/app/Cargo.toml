@@ -63,6 +63,16 @@ windows-sys = { version = "0.101.0", features = [
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# The same native message box the Tauri build showed (tauri-plugin-dialog wrapped it): custom
+# button labels on the startup markers offer and the macOS accessibility offer.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+rfd = { version = "0.16", default-features = false, features = ["common-controls-v6"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Opt out of App Nap (NSProcessInfo activity) so the background dashboard keeps repainting, hover
+# glow and live updates, while another app is focused.
+objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString"] }
+
 [profile.release]
 opt-level = "z"
 lto = true

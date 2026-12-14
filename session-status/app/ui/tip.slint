@@ -1,0 +1,22 @@
+// Native-looking hover hint (the title attribute of the original), drawn inside the window because
+// Slint has no tooltip window.
+export component Tip inherits Rectangle {
+    in property <string> text;
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <bool> right-align;
+    x: root.right-align ? root.anchor-x - self.width : root.anchor-x;
+    y: root.anchor-y;
+    width: label.preferred-width + 12px;
+    height: 22px;
+    background: #F2F2F2;
+    border-width: 1px;
+    border-color: #767676;
+    label := Text {
+        x: 6px;
+        text: root.text;
+        font-size: 12px;
+        color: #1A1A1A;
+        vertical-alignment: center;
+    }
+}

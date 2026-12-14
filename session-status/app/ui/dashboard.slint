@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { Settings, SettingsPane } from "settings.slint";
+import { Tip } from "tip.slint";
 
 export struct RowVM {
     id: string,
@@ -27,29 +28,6 @@ component Gear inherits Path {
     height: 10px;
     fill-rule: FillRule.evenodd;
     commands: "M8.31 3.86 L9.40 4.06 L9.40 5.94 L8.31 6.14 L8.15 6.53 L8.77 7.45 L7.45 8.77 L6.53 8.15 L6.14 8.31 L5.94 9.40 L4.06 9.40 L3.86 8.31 L3.47 8.15 L2.55 8.77 L1.23 7.45 L1.85 6.53 L1.69 6.14 L0.60 5.94 L0.60 4.06 L1.69 3.86 L1.85 3.47 L1.23 2.55 L2.55 1.23 L3.47 1.85 L3.86 1.69 L4.06 0.60 L5.94 0.60 L6.14 1.69 L6.53 1.85 L7.45 1.23 L8.77 2.55 L8.15 3.47 Z M7.35 5.00 A2.35 2.35 0 1 0 2.65 5.00 A2.35 2.35 0 1 0 7.35 5.00 Z M5.80 5.00 A0.80 0.80 0 1 0 4.20 5.00 A0.80 0.80 0 1 0 5.80 5.00 Z";
-}
-
-// Native-looking hover hint (the title attribute of the original), drawn inside the window because
-// Slint has no tooltip window.
-component Tip inherits Rectangle {
-    in property <string> text;
-    in property <length> anchor-x;
-    in property <length> anchor-y;
-    in property <bool> right-align;
-    x: root.right-align ? root.anchor-x - self.width : root.anchor-x;
-    y: root.anchor-y;
-    width: label.preferred-width + 12px;
-    height: 22px;
-    background: #F2F2F2;
-    border-width: 1px;
-    border-color: #767676;
-    label := Text {
-        x: 6px;
-        text: root.text;
-        font-size: 12px;
-        color: #1A1A1A;
-        vertical-alignment: center;
-    }
 }
 
 component Disc inherits Rectangle {
@@ -234,7 +212,6 @@ export component Dashboard inherits Window {
 
     in property <[RowVM]> rows;
     in property <[ChipVM]> chips;
-    in property <bool> dark: true;
     in property <bool> settings-open;
     // Test builds only: synthetic input cannot carry modifiers.
     in property <bool> force-alt;
@@ -243,6 +220,7 @@ export component Dashboard inherits Window {
     in property <string> renaming-id;
     in-out property <string> rename-text;
     in-out property <Settings> settings;
+    in-out property <int> hk-recording;
 
     callback pressed();
     callback row-activated(string, bool, bool);
@@ -261,6 +239,7 @@ export component Dashboard inherits Window {
     // CSS: 0 6px 14px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.5) under the 300px panel.
     Rectangle {
         x: 14px;
+        y: 0px;
         width: 300px;
         height: content.preferred-height;
         border-radius: 10px;
@@ -271,6 +250,7 @@ export component Dashboard inherits Window {
     }
     Rectangle {
         x: 14px;
+        y: 0px;
         width: 300px;
         height: content.preferred-height;
         border-radius: 10px;
@@ -352,6 +332,7 @@ export component Dashboard inherits Window {
             if !root.settings-open: Rectangle {
                 height: min(root.list-natural, root.list-max);
                 Flickable {
+                    interactive: false;
                     x: 6px;
                     y: 4px;
                     width: parent.width - 12px;
@@ -382,6 +363,7 @@ export component Dashboard inherits Window {
             }
             if root.settings-open: SettingsPane {
                 settings <=> root.settings;
+                recording <=> root.hk-recording;
                 save => { root.settings-save(); }
                 cancel => { root.settings-cancel(); }
             }
@@ -404,6 +386,8 @@ export component Dashboard inherits Window {
                     }
                 }
                 HorizontalLayout {
+                    padding-top: 7px;
+                    padding-bottom: 9px;
                     spacing: 14px;
                     alignment: center;
                     for c in root.chips: HorizontalLayout {
@@ -411,10 +395,13 @@ export component Dashboard inherits Window {
                         alignment: center;
                         Rectangle {
                             width: 11px;
-                            height: 11px;
-                            y: 7px + 2px;
-                            border-radius: 5.5px;
-                            background: c.zero ? Theme.zero-dot : c.dot;
+                            Rectangle {
+                                y: (parent.height - 11px) / 2;
+                                width: 11px;
+                                height: 11px;
+                                border-radius: 5.5px;
+                                background: c.zero ? Theme.zero-dot : c.dot;
+                            }
                         }
                         Text {
                             text: c.n;

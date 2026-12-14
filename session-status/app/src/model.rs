@@ -6,7 +6,7 @@ use crate::platform;
 use serde_json::Value;
 use std::collections::HashMap;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Sess {
     pub id: String,
     pub topic: String, // display name (custom rename > tab_title > topic)

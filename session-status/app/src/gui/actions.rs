@@ -1,25 +1,18 @@
 //! What a click does outside the window: focus, close or open terminals, spawn the AI labeler.
 //! Each runs on its own thread because the terminal layer can sleep between focus and keystrokes.
 //!
-//! With CLAUDE_SESSIONS_ACTION_LOG set to a file path, the actions that touch other programs are
-//! appended to that file as `<action> <id>` instead of being performed, so the GUI can be driven
-//! in tests without focusing or closing real terminal tabs.
 
 use crate::{model, terminals};
-use std::io::Write;
 
+/// Test builds can divert an action into the action log (see seams.rs).
+#[cfg(feature = "ui-test")]
 fn logged(action: &str, id: &str) -> bool {
-    let Some(path) = std::env::var_os("CLAUDE_SESSIONS_ACTION_LOG") else {
-        return false;
-    };
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    {
-        let _ = writeln!(f, "{action} {id}");
-    }
-    true
+    super::seams::log(action, id)
+}
+
+#[cfg(not(feature = "ui-test"))]
+fn logged(_: &str, _: &str) -> bool {
+    false
 }
 
 /// They take the session id and re-load state, so the UI never carries terminal internals.

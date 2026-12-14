@@ -75,13 +75,10 @@ pub fn point_on_any(rects: &[Rect], x: i32, y: i32) -> bool {
 }
 
 /// Layout fingerprint, so a display sleeping or disconnecting can be told from a steady state.
-pub fn monitor_fingerprint(rects: &[Rect]) -> String {
-    let mut parts: Vec<String> = rects
-        .iter()
-        .map(|&(x, y, w, h)| format!("{x},{y},{w},{h}"))
-        .collect();
-    parts.sort();
-    parts.join(";")
+pub fn monitor_fingerprint(rects: &[Rect]) -> Vec<Rect> {
+    let mut sorted = rects.to_vec();
+    sorted.sort_unstable();
+    sorted
 }
 
 /// Corner placement: the 14px shadow gutter plus a 6px margin puts the visible panel 20px from the

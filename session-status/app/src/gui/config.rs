@@ -49,6 +49,13 @@ pub fn auto_show() -> bool {
     bool_of("auto_show", true)
 }
 
+/// (auto_hide, auto_show) from one read of the file.
+pub fn auto_flags() -> (bool, bool) {
+    let cfg = load();
+    let flag = |key: &str, default: bool| cfg.get(key).and_then(Value::as_bool).unwrap_or(default);
+    (flag("auto_hide", false), flag("auto_show", true))
+}
+
 /// Dashboard + tray-menu theme: "system" (follow the OS), "dark" or "light".
 pub fn theme() -> String {
     str_of("theme", "system")
@@ -161,10 +168,18 @@ fn autolaunch() -> Option<auto_launch::AutoLaunch> {
 
 /// OS state (HKCU Run / login item), not stored in config.json.
 pub fn autostart_enabled() -> bool {
+    #[cfg(feature = "ui-test")]
+    if let Some(on) = super::seams::autostart() {
+        return on;
+    }
     autolaunch().is_some_and(|a| a.is_enabled().unwrap_or(false))
 }
 
 fn set_autostart(on: bool) {
+    #[cfg(feature = "ui-test")]
+    if super::seams::set_autostart(on) {
+        return;
+    }
     if let Some(a) = autolaunch() {
         let _ = if on { a.enable() } else { a.disable() };
     }
