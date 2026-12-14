@@ -237,7 +237,7 @@ export component Dashboard inherits Window {
 
     property <length> list-natural: root.rows.length == 0 ? 56px : root.rows.length * 24px + 8px;
 
-    // CSS: 0 6px 14px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.5) under the 300px panel.
+    // Skia blurs out to 1.5x drop-shadow-blur, so offset + 1.5 x blur stays inside the 14px gutter.
     Rectangle {
         x: 14px;
         y: 0px;
@@ -257,8 +257,8 @@ export component Dashboard inherits Window {
         border-radius: 10px;
         background: Theme.bg;
         drop-shadow-color: Theme.shadow-far;
-        drop-shadow-offset-y: 6px;
-        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-blur: 8px;
     }
     content := Rectangle {
         x: 14px;

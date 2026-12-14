@@ -63,7 +63,7 @@ export component Menu inherits Window {
 
     // The two casters fill with the shadow's own strength: stacked at the panel's .97 alpha they
     // would make the translucent panel opaque. The shadow takes its alpha from the fill.
-    // CSS: 0 4px 12px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.45).
+    // The far blur reaches offset + 1.5 x blur, which must stay inside the 12px gutter.
     Rectangle {
         x: 12px;
         y: 12px;
@@ -83,8 +83,8 @@ export component Menu inherits Window {
         border-radius: 8px;
         background: Theme.menu-shadow-far;
         drop-shadow-color: #000000;
-        drop-shadow-offset-y: 4px;
-        drop-shadow-blur: 12px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-blur: 6px;
     }
     Rectangle {
         x: 12px;
